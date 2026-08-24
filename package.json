@@ -1,0 +1,17 @@
+{
+  "name": "dsh-companion",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Desktop companion widget powered by DeepSeek Harness",
+  "license": "MIT",
+  "packageManager": "pnpm@10.5.2",
+  "engines": {
+    "node": ">=22.16"
+  },
+  "scripts": {
+    "test": "pnpm -r test",
+    "build": "pnpm -r build",
+    "widget:dev": "pnpm --dir apps/widget dev",
+    "widget:check": "pnpm --dir apps/widget test"
+  }
+}

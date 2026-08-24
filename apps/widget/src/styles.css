@@ -1,0 +1,58 @@
+:root {
+  color-scheme: dark;
+}
+
+.widget-card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 320px;
+  height: 160px;
+  border-radius: 18px;
+  background: rgba(24, 26, 34, 0.55);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+  transition: background 0.2s ease;
+  touch-action: none;
+}
+
+.widget-card:hover {
+  background: rgba(24, 26, 34, 0.85);
+}
+
+.widget-face {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 100%;
+  padding: 0 16px;
+  font-family: 'Noto Sans CJK SC', 'Microsoft YaHei', system-ui, sans-serif;
+  color: #e8eaf2;
+}
+
+.widget-eye {
+  font-size: 22px;
+  cursor: default;
+}
+
+.widget-name {
+  flex: 1;
+  font-size: 15px;
+  opacity: 0.9;
+}
+
+.widget-stop {
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 8px;
+  background: rgba(255, 96, 96, 0.18);
+  color: #ff8a8a;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.widget-stop:hover {
+  background: rgba(255, 96, 96, 0.32);
+}
