@@ -10,6 +10,7 @@ Windows 桌面陪伴挂件：Tauri 2 常驻小卡片 + DeepSeek Harness (DSH) �
 
 ```
 apps/widget/        Tauri 2 挂件（前端 vanilla TS + Rust 壳）
+crates/companion-core/  纯逻辑核心：调度/护栏/采集/标题历史（零依赖，Rust TDD）
 plugins/dsh-companion/  DSH 插件：人设解析 + LLM 代理 + HTTP 端点（M1）
 ```
 
@@ -17,10 +18,13 @@ plugins/dsh-companion/  DSH 插件：人设解析 + LLM 代理 + HTTP 端点（M
 
 ```bash
 pnpm install
-pnpm test          # Vitest（沙箱可跑）
+pnpm test          # Vitest：挂件 + 插件（沙箱可跑）
 pnpm widget:check  # 仅挂件测试
 
-# Windows 实机（挂件窗口）
+# Rust 核心纯逻辑测试（任何平台可跑，无需 Windows）
+cd crates/companion-core && cargo test
+
+# Windows 实机（挂件窗口 + 采集/调度循环）
 cd apps/widget
 pnpm tauri dev
 

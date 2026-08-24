@@ -1,0 +1,9 @@
+[package]
+name = "companion-core"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.77"
+description = "Pure logic for dsh-companion widget: scheduler, guards, title history (no external deps)"
+
+[lib]
+name = "companion_core"
