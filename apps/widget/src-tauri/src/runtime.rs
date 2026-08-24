@@ -1,11 +1,13 @@
 //! 陪伴循环：采样（按档位）+ 随机调度 + 护栏裁决 → 弹出事件。
 //!
 //! 【实机编译验证点】依赖 tauri Emitter；核心算法全部来自已测的 companion-core。
-//! M3 将把弹出事件接到前端 → 插件 /api/companion/popup 的完整链路。
+//! sampler/guards/source 通过 RuntimeShared 共享给 tauri 命令（点击触发）。
 
 use crate::collector::foreground_source;
 use crate::state::CompanionState;
-use companion_core::{CollectionMode, FireDecision, GuardPolicy, GuardState, IntervalPolicy, Sampler};
+use companion_core::{
+    CollectionMode, FireDecision, GuardPolicy, GuardState, IntervalPolicy, Sampler,
+};
 use rand::Rng;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -18,16 +20,33 @@ const HISTORY_CAP: usize = 5;
 
 /// 序列化 DTO（core 保持零依赖，不引 serde）。
 #[derive(Clone, serde::Serialize)]
-struct TitleDto {
-    app: String,
-    title: String,
+pub struct TitleDto {
+    pub app: String,
+    pub title: String,
 }
 
 #[derive(Clone, serde::Serialize)]
-struct PopupSignal {
-    trigger: &'static str,
-    mode: &'static str,
-    recent_titles: Vec<TitleDto>,
+pub struct PopupSignal {
+    pub trigger: &'static str,
+    pub mode: &'static str,
+    pub recent_titles: Vec<TitleDto>,
+}
+
+/// 循环线程与 tauri 命令共享的运行时状态。
+pub struct RuntimeShared {
+    pub sampler: Mutex<Sampler>,
+    pub guards: Mutex<GuardState>,
+    source: Mutex<Box<dyn companion_core::ForegroundSource + Send>>,
+}
+
+impl RuntimeShared {
+    pub fn new(mode: CollectionMode) -> Self {
+        Self {
+            sampler: Mutex::new(Sampler::new(HISTORY_CAP, mode)),
+            guards: Mutex::new(GuardState::new()),
+            source: Mutex::new(foreground_source()),
+        }
+    }
 }
 
 fn mode_name(mode: CollectionMode) -> &'static str {
@@ -36,6 +55,17 @@ fn mode_name(mode: CollectionMode) -> &'static str {
         CollectionMode::Privacy => "privacy",
         CollectionMode::Yandere => "yandere",
     }
+}
+
+fn titles_dto(shared: &RuntimeShared) -> Vec<TitleDto> {
+    shared
+        .sampler
+        .lock()
+        .expect("sampler lock poisoned")
+        .recent_titles()
+        .into_iter()
+        .map(|t| TitleDto { app: t.app, title: t.title })
+        .collect()
 }
 
 fn now_ms() -> u64 {
@@ -49,14 +79,27 @@ fn rng_roll() -> f64 {
     rand::thread_rng().gen::<f64>()
 }
 
+/// 点击召唤：用户显式请求，只受「停止开关」约束（冷却/日上限不拦），
+/// 但仍记入当日计数与冷却基线。
+pub fn emit_click_popup(app: &AppHandle, state: &CompanionState, shared: &RuntimeShared) {
+    if state.stopped() {
+        return;
+    }
+    let mode = state.mode();
+    if let Ok(mut guards) = shared.guards.lock() {
+        guards.record_fire(now_ms(), &GuardPolicy::default());
+    }
+    let _ = app.emit(
+        "companion://popup",
+        PopupSignal { trigger: "click", mode: mode_name(mode), recent_titles: titles_dto(shared) },
+    );
+}
+
 /// 启动陪伴循环线程。随机触发时机由 IntervalPolicy 决定，四道护栏裁决是否真正弹出。
-pub fn spawn(app: AppHandle, state: Arc<CompanionState>) {
+pub fn spawn(app: AppHandle, state: Arc<CompanionState>, shared: Arc<RuntimeShared>) {
     std::thread::spawn(move || {
-        let mut source = foreground_source();
-        let mut sampler = Sampler::new(HISTORY_CAP, state.mode());
         let interval = IntervalPolicy::default();
         let guard_policy = GuardPolicy::default();
-        let mut guards = GuardState::new();
         let mut next_due = now_ms() + (interval.next_interval_seconds(rng_roll()) as u64) * 1000;
 
         loop {
@@ -64,24 +107,32 @@ pub fn spawn(app: AppHandle, state: Arc<CompanionState>) {
             let now = now_ms();
 
             let mode = state.mode();
-            sampler.set_mode(mode);
-            sampler.tick(source.as_mut());
-
-            // 停止开关镜像到护栏（硬停：任何触发都不放行）
-            guards.stopped = state.stopped();
+            {
+                let mut sampler = shared.sampler.lock().expect("sampler lock poisoned");
+                sampler.set_mode(mode);
+                let mut source = shared.source.lock().expect("source lock poisoned");
+                sampler.tick(source.as_mut());
+            }
 
             if now >= next_due {
                 // TODO(M4)：全屏检测接入后替换 false
-                if guards.should_fire(now, false, &guard_policy) == FireDecision::Fire {
-                    guards.record_fire(now, &guard_policy);
-                    let titles = sampler
-                        .recent_titles()
-                        .into_iter()
-                        .map(|t| TitleDto { app: t.app, title: t.title })
-                        .collect();
+                let decision = {
+                    let mut guards = shared.guards.lock().expect("guards lock poisoned");
+                    guards.stopped = state.stopped();
+                    let d = guards.should_fire(now, false, &guard_policy);
+                    if d == FireDecision::Fire {
+                        guards.record_fire(now, &guard_policy);
+                    }
+                    d
+                };
+                if decision == FireDecision::Fire {
                     let _ = app.emit(
                         "companion://popup",
-                        PopupSignal { trigger: "random", mode: mode_name(mode), recent_titles: titles },
+                        PopupSignal {
+                            trigger: "random",
+                            mode: mode_name(mode),
+                            recent_titles: titles_dto(&shared),
+                        },
                     );
                 }
                 next_due = now + (interval.next_interval_seconds(rng_roll()) as u64) * 1000;
@@ -89,7 +140,3 @@ pub fn spawn(app: AppHandle, state: Arc<CompanionState>) {
         }
     });
 }
-
-// Mutex 导入保留给 M3（点击触发命令将共享 GuardState）。
-#[allow(unused_imports)]
-use Mutex as _KeepMutex;
