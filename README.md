@@ -5,6 +5,8 @@ Windows 桌面陪伴挂件：Tauri 2 常驻小卡片 + DeepSeek Harness (DSH) �
 - 分档收集用户行为：休眠（不读取）/ 隐私（仅活动窗口标题）/ 病娇（截图+视觉理解，V2）
 - 随机化 + 点击触发，依据 soul-md 人设提供建议/陪伴/吐槽
 - 一键停止、冷却窗口、全屏静默、每日上限
+- 降级断路器：DSH 不可用时本地兜底，60s 探测自动恢复
+- 观察日志：触发/抑制/模式切换环形记录，`get_trace` 命令可查
 
 ## 仓库结构
 
@@ -23,6 +25,9 @@ pnpm widget:check  # 仅挂件测试
 
 # Rust 核心纯逻辑测试（任何平台可跑，无需 Windows）
 cd crates/companion-core && cargo test
+
+# 挂件壳类型检查（Linux 需 pkg-config + libwebkit2gtk-4.1-dev 等，见 Tauri 官方 Prerequisites）
+cd apps/widget/src-tauri && cargo check
 
 # Windows 实机（挂件窗口 + 采集/调度循环）
 cd apps/widget

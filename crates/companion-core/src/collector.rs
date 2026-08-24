@@ -4,9 +4,11 @@
 //! 测试用 MockSource 注入。
 
 /// 信息收集档位。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum CollectionMode {
     Dormant,
+    /// 默认档：仅读活动窗口标题。
+    #[default]
     Privacy,
     Yandere,
 }
@@ -83,6 +85,11 @@ mod tests {
 
     fn e(app: &str, title: &str) -> TitleEntry {
         TitleEntry { app: app.into(), title: title.into() }
+    }
+
+    #[test]
+    fn default_mode_is_privacy() {
+        assert_eq!(CollectionMode::default(), CollectionMode::Privacy);
     }
 
     #[test]
