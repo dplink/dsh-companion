@@ -1,0 +1,6 @@
+- insert:
+  - id: companion
+    name: 'dsh-companion'
+    inject:
+      - httpServer
+      - llm
